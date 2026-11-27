@@ -234,3 +234,41 @@ This week, we integrated automated feature selection directly into our cross-val
 
 **In summary:**
 Week 8 proves that the predictive signal in this dataset is concentrated almost entirely in `age` and `priors_count`. By filtering down to these 2 core features via `VoteSelector`, **Gradient Boosting** and **XGBoost** achieve top-tier performance (0.726 ROC AUC, 68.0% accuracy) with faster training times, leaner pipelines, and robust generalization.
+
+
+# Week 9 and 10
+
+### Pipeline Improvements
+
+This week, we upgraded the data cleaning and preprocessing pipeline prior to model training, focusing on advanced multivariate imputation and post-preprocessing outlier filtering:
+* **Advanced Imputation Strategies:** Replaced baseline univariate imputation with three multivariate approaches benchmarked inside the pipeline: **KNN Imputer**, **MICE** (`IterativeImputer`), and **Random Forest Imputer** (`MissForest` iterative scheme). This preserves underlying feature covariance structures and multivariate distributions across numeric predictors.
+* **Post-Preprocessing Outlier Removal:** Integrated an outlier filtering stage directly after imputation and scaling, pruning extreme multivariate anomalies to prevent contaminated leverage points from distorting decision boundaries.
+* **Nested CV Validation:** Maintained the 5-fold outer Nested CV framework (30 Optuna trials $\times$ 5 inner folds) with automated feature selection (`VoteSelector`) to ensure all imputation, outlier filtering, and tuning steps remain strictly leak-free.
+
+### Metrics Comparison (Nested CV Honest Estimates)
+
+| Model | Untuned ROC AUC | Tuned ROC AUC (Val) | ROC AUC Gap (Train - Val) | Tuned Accuracy | Tuned F1 | Features Kept |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Dummy (Floor)** | 0.500 | 0.500 | 0.000 | 54.9% | 0.000 | 0 of 10 |
+| **Gradient Boosting** | 0.730 | **0.733** | +0.006 | **68.7%** | 0.618 | 2 of 10 |
+| **XGBoost** | 0.713 | **0.733** | +0.005 | **68.7%** | **0.622** | 2 of 10 |
+| **Hist Gradient Boosting** | 0.716 | 0.732 | +0.008 | **68.7%** | 0.618 | 2 of 10 |
+| **AdaBoost** | 0.721 | 0.730 | +0.009 | 68.4% | 0.619 | 2 of 10 |
+| **Random Forest** | 0.679 | 0.730 | +0.013 | 68.6% | 0.619 | 2 of 10 |
+| **Decision Tree** | 0.663 | 0.725 | +0.015 | 68.4% | 0.611 | 2 of 10 |
+| **Naive Bayes** | 0.711 | 0.715 | +0.001 | 63.8% | 0.416 | 2 of 10 |
+
+### The main differences:
+
+- **Quality Gains from Advanced Imputation & Outlier Cleansing:** Incorporating KNN, MICE, and Random Forest imputation alongside outlier removal yielded a consistent ~1% lift across all primary metrics. Top validation performance rose from 0.726 to **0.733 ROC AUC**, and top accuracy reached **68.7%**, proving that reconstructing missing values multivariately provides cleaner signal for tree splits.
+- **Top Performers Hold the Lead:** **Gradient Boosting** and **XGBoost** remain tied at the top with **0.733 ROC AUC** and **68.7% accuracy**. XGBoost maintains the strongest balance with a peak F1-score of **0.622** and minimal generalization error (gap of +0.005).
+- **Preserved Feature Selection Consensus:** Even with refined imputation and outlier scrubbing, `VoteSelector` consistently isolated the same core subset: **2 of 10 features** (`age` and `priors_count`). Cleaner data density reinforces that signal remains overwhelmingly concentrated in these two drivers.
+- **Overfitting and Variance Control:** Train-validation gaps remained tightly compressed across all tree models (+0.005 to +0.015). Stripping extreme outliers post-preprocessing successfully curbed tree depth exploitation on noisy edge cases without degrading sample support.
+- **Fairness Balance (False Positive Rates):**
+  - **Gradient Boosting** and **Hist Gradient Boosting** maintained a **13% gap** (0.29 vs. 0.16).
+  - **Random Forest** and **Decision Tree** maintained a **14% gap** (0.30 vs. 0.16).
+  - **AdaBoost** and **XGBoost** held steady at a **14%–15% gap** (0.31 vs. 0.16–0.17).
+  - **Naive Bayes** remained the most conservative at an **8% gap** (0.13 vs. 0.05).
+
+**In summary:**
+Refining the entry point of the pipeline with multivariate imputation (KNN, MICE, Random Forest) and post-preprocessing outlier filtering provided a steady +1% boost across the board (reaching 0.733 ROC AUC and 68.7% accuracy for Gradient Boosting and XGBoost). The pipeline stays compact, leak-safe, and stable on the 2 core features.

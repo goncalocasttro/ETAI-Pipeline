@@ -57,15 +57,18 @@ preprocessing:
   numeric_features: ["age", "juv_fel_count", "juv_misd_count", "juv_other_count", "priors_count"]
   categorical_features: ["sex", "age_cat", "c_charge_degree"]
   mnar_indicator_sources: ["priors_count", "c_charge_degree"]   # get a <col>_was_missing flag
-  random_state: 42                                  # target encoder's internal folds
+  random_state: 42                                  # target encoder's folds and the model-based imputers
   imputation:
-    numeric_strategy: "median"
+    numeric_strategy: "median"                      # median | mean | knn | iterative | random_forest
     categorical_strategy: "most_frequent"
+    n_neighbors: 5                                  # knn
+    max_iter: 10                                    # iterative, random_forest
+    n_estimators: 50                                # random_forest (trees per column)
 
 model:
-  type: "naive_bayes"  # dummy | logistic_regression | naive_bayes | decision_tree | random_forest | oblique_random_forest | adaboost | gradient_boosting | hist_gradient_boosting | xgboost
+  type: "xgboost"  # dummy | logistic_regression | naive_bayes | decision_tree | random_forest | oblique_random_forest | adaboost | gradient_boosting | hist_gradient_boosting | xgboost
   params:
-    {}
+    {n_estimators: 300, learning_rate: 0.05, max_depth: 4, random_state: 42, n_jobs: -1}
   # Other models' params, to swap in. class_weight "balanced" weights each class by 1 / its frequency
   # (GradientBoostingClassifier and GaussianNB have no class_weight; XGBoost's equivalent is
   # scale_pos_weight = negatives / positives, about 1.2 here).
@@ -78,6 +81,13 @@ model:
   # hist_gradient_boosting: {random_state: 42, class_weight: balanced}
   # gradient_boosting:      {random_state: 42}
   # xgboost:                {n_estimators: 300, learning_rate: 0.05, max_depth: 4, random_state: 42, n_jobs: -1}
+
+# Learned step after preprocessing: adds an `anomaly_score` column (higher = more unusual than
+# the training rows), from a detector fitted on the training rows only.
+anomaly:
+  method: "none"                                    # none | isolation_forest | lof
+  n_neighbors: 20                                   # lof: larger than the largest group of identical rows
+  random_state: 42                                  # isolation_forest
 
 # Learned step between preprocessing and the model: keeps the features that at least
 # min_votes of three models (random forest, gradient boosting, L1 logistic regression) choose.
@@ -139,4 +149,7 @@ tuning:
 
 output:
   results_dir: "results"
-  scoreboard: "results/runs.csv"                    # one row per run; delete it when the data, cleaning or folds change
+  model_path: "models/model.joblib"                 # the final fitted pipeline, used by predict.py (overwritten each run)
+  # One row per run. The board ranks every run on the same data, whatever its preprocessing:
+  # compare runs that differ in one setting. Delete it when the data, cleaning or folds change.
+  scoreboard: "results/runs.csv"
