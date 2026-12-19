@@ -272,3 +272,42 @@ This week, we upgraded the data cleaning and preprocessing pipeline prior to mod
 
 **In summary:**
 Refining the entry point of the pipeline with multivariate imputation (KNN, MICE, Random Forest) and post-preprocessing outlier filtering provided a steady +1% boost across the board (reaching 0.733 ROC AUC and 68.7% accuracy for Gradient Boosting and XGBoost). The pipeline stays compact, leak-safe, and stable on the 2 core features.
+
+# Week 11/12/13
+
+## Summary
+An **explainability (XAI)** module was added to the pipeline to explain the final model, both globally (which features drive it) and for individual rows (why a given person received a particular probability). The module is controlled by the config file (`explain` section).
+
+## What was added
+
+### Global explanations: `explain_global`
+- **Permutation importance**: how much the selection metric (`cv.selection_metric`) drops when one original column is shuffled. It is computed on the validation rows of each fold, using a copy of the pipeline fitted only on that fold's training rows (so it doesn't measure what the model memorised). Output: mean and standard deviation across folds.
+- **Global SHAP**: `bar` and `beeswarm` plots and the `mean |SHAP|` per feature, computed on a sample of development rows.
+- **Side-by-side comparison of both rankings** (`rankings.png`) and a table in the report:
+  - permutation importance → what helps the model be right;
+  - mean |SHAP| → what moves the predictions the most.
+
+### Local explanations: `explain_rows`
+For each requested row, using SHAP and LIME:
+- **SHAP waterfall**: base value (average probability over the background rows) + contributions = the model's probability. Shows the person's original values, not the scaled ones.
+- **LIME**: a local linear model on the original columns, with its fidelity (R²) reported.
+- **Side-by-side plot** (`person_<id>.png`) with SHAP and LIME, plus a text report with the top 5 contributions from each method.
+
+## Implementation decisions
+- **Permutation importance and LIME** work on the **original columns** (they call the whole pipeline); **SHAP** works on the features as the model receives them (after preprocessing, the anomaly score and feature selection).
+- **SHAP**: `TreeExplainer` for tree-based models (exact and fast); falls back to SHAP's model-agnostic explainer for other models (slower).
+- **LIME** cannot sample missing values, so gaps are filled first (median or most frequent category); categories are converted to codes and mapped back before calling the pipeline.
+- Reproducibility is ensured through `explain.random_state`.
+
+## Config parameters (`explain`)
+| Parameter | Purpose |
+|---|---|
+| `random_state` | seed for sampling and explainers |
+| `n_repeats` | permutation importance repetitions (default 5) |
+| `n_rows` | number of rows for global SHAP (default 1000) |
+| `n_background` | number of SHAP background rows (default 100) |
+| `lime_num_features` | number of features in LIME's linear model (default 5) |
+
+## Outputs
+Saved to `out_dir`: `permutation_importance.png`, `shap_bar.png`, `shap_beeswarm.png`, `rankings.png`, `shap_waterfall_<id>.png`, `lime_<id>.png`, `person_<id>.png`, plus the text reports.
+
