@@ -147,6 +147,17 @@ tuning:
       model__reg_alpha: {type: float, low: 0.001, high: 10.0, log: true}
       model__gamma: {type: float, low: 0.0, high: 5.0}
 
+# Explanations of the final model, saved to results/explain_<run>/: permutation importance and
+# SHAP (global), and a SHAP waterfall + LIME plot for each development-set person listed in ids.
+explain:
+  enabled: true
+  n_rows: 1000                                      # development rows SHAP explains for the global plots
+  n_background: 100                                 # rows that define "the average person" for SHAP
+  n_repeats: 5                                      # permutation importance: shuffles per column and fold
+  lime_num_features: 5                              # features LIME's local linear model may use
+  random_state: 42
+  ids: [9783, 2656]                                      # values of diagnostics.id_column; ids not in the development set are skipped
+
 output:
   results_dir: "results"
   model_path: "models/model.joblib"                 # the final fitted pipeline, used by predict.py (overwritten each run)
